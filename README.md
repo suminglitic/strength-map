@@ -33,18 +33,29 @@ production 빌드에서는 이 분기 자체가 죽는다 (`src/lib/db.ts`의 `N
 |---|---|
 | `SUPABASE_URL` | Supabase 대시보드 → Project Settings → API |
 | `SUPABASE_SERVICE_ROLE_KEY` | 같은 화면의 `service_role` 키. **절대 커밋하지 말 것** |
-| `IP_HASH_SALT` | 아무 긴 랜덤 문자열 (`openssl rand -hex 32`). 비우면 중복 차단·rate limit이 꺼진다 |
+| `IP_HASH_SALT` | 아무 긴 랜덤 문자열 (`openssl rand -hex 32`). 비우면 rate limit이 꺼진다 |
+| `SITE_URL` | 공유 링크에 박을 정본 주소 (예: `https://strength-map.vercel.app`). **배포 환경에서는 반드시 넣을 것** — 아래 참조. 로컬에서는 비워둔다 |
 
 `NEXT_PUBLIC_` 접두사가 붙은 변수가 하나도 없는 게 의도다 — 브라우저는 Supabase를 직접
 부르지 않으므로 anon 키도, URL도 클라이언트에 나갈 이유가 없다.
 
+> **`SITE_URL`을 비워두면 안 되는 이유**: 안 넣으면 공유 링크가 *접속한 호스트*로 만들어진다.
+> Vercel은 배포마다 `strength-{hash}-{scope}.vercel.app` 같은 **배포 전용 주소**를 따로 만드는데,
+> 크리에이터가 하필 그 주소로 지도를 만들면 거기서 복사한 링크에 그 호스트가 박히고
+> **다음 배포가 나가는 순간 친구들이 받은 링크가 죽는다.**
+
 ## 배포
 
-1. Supabase 프로젝트 생성 → SQL Editor에서 `supabase/migrations/0001_init.sql` 실행
+1. Supabase 프로젝트 생성 → SQL Editor에서 `supabase/migrations/` 안의 SQL을 **번호 순서대로** 실행
 2. GitHub 저장소에 push
 3. **Vercel 대시보드에서 GitHub import** (CLI 아님)
-4. 위 환경변수 3개를 Vercel UI에 등록
+4. 위 환경변수 4개를 Vercel UI에 등록
 5. **Settings → Deployment Protection 해제** — 안 하면 링크를 받은 친구가 로그인 화면을 본다
+
+> ⚠ **환경변수를 추가한 뒤 Redeploy 할 때 주의**: 기존 배포에서 "Redeploy"를 누르면
+> **그 배포의 커밋이 그대로 다시 나간다.** 새 코드가 필요하다면 최신 커밋으로 배포가
+> 나갔는지 확인할 것 (git push가 자동 배포를 트리거한다). 실제로 이것 때문에
+> `SITE_URL`을 넣고도 반영이 안 된 적이 있다.
 
 > ⚠ **첫 커밋 전에 반드시**: `git config user.email "cloudesumin@gmail.com"`
 > 이 PC는 전역 git config가 비어 있어 회사 이메일(`@sktelecom.com`)을 자동 추론하고,
