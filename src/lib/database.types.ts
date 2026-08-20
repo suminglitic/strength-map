@@ -11,6 +11,8 @@ type MapRow = {
   slug: string;
   creator_nickname: string;
   self_word_ids: Json;
+  /** 크리에이터 전용 결과 주소(/r/<token>)의 열쇠. slug 로부터 유추할 수 없다 */
+  owner_token: string;
   ip_hash: string | null;
   created_at: string;
   last_viewed_at: string | null;
@@ -30,7 +32,7 @@ export type Database = {
     Tables: {
       maps: {
         Row: MapRow;
-        Insert: Pick<MapRow, "slug" | "creator_nickname" | "self_word_ids"> &
+        Insert: Pick<MapRow, "slug" | "creator_nickname" | "self_word_ids" | "owner_token"> &
           Partial<Pick<MapRow, "ip_hash">>;
         Update: Partial<MapRow>;
         Relationships: [];

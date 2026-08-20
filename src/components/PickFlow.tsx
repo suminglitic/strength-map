@@ -5,14 +5,12 @@ import { useRouter } from "next/navigation";
 import { CATS, MIN_PICK, MAX_PICK } from "@/lib/words";
 import { shuffledWords } from "@/lib/shuffle";
 import { NICK_MAX } from "@/lib/validate";
+import { MINE_KEY, answeredKey, writeJson } from "@/lib/storage";
 import { Icon } from "./Icon";
 import { Frame } from "./Frame";
 
 /** 크리에이터가 자기 지도를 만드는 흐름 / 친구가 남의 지도에 답하는 흐름 */
 type Mode = { kind: "create" } | { kind: "answer"; slug: string; creatorNickname: string };
-
-export const REMEMBERED_KEY = "strengthmap.myslug";
-export const RECAP_KEY = "strengthmap.recap";
 
 export function PickFlow({ mode }: { mode: Mode }) {
   const router = useRouter();
@@ -95,7 +93,7 @@ export function PickFlow({ mode }: { mode: Mode }) {
           </div>
 
           <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-            실명 대신 별명을 권해요. 닉네임 말고는 아무것도 수집하지 않아요 —{" "}
+            닉네임 말고는 아무것도 수집하지 않아요 —{" "}
             <a href="/privacy" style={{ color: "var(--on-surface-variant)" }}>
               개인정보 안내
             </a>
@@ -138,24 +136,30 @@ export function PickFlow({ mode }: { mode: Mode }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ nickname: nickname.trim(), picks, consent: age && agree }),
       });
-      const data = (await res.json().catch(() => ({}))) as { slug?: string; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        slug?: string;
+        ownerToken?: string;
+        error?: string;
+      };
       if (!res.ok) {
         setError(data.error ?? "잠시 후 다시 시도해주세요");
         setBusy(false);
         return;
       }
-      if (isCreate && data.slug) {
-        /* 로그인이 없어서 이 링크가 지도를 되찾는 유일한 수단이다 */
-        try {
-          localStorage.setItem(REMEMBERED_KEY, data.slug);
-        } catch {}
-        router.push(`/m/${data.slug}?new=1`);
+      if (isCreate && data.slug && data.ownerToken) {
+        /* 로그인이 없어서 이 토큰이 내 지도를 되찾는 유일한 수단이다.
+           slug 는 친구에게 뿌리는 주소라 이것만으로는 결과를 볼 수 없다 */
+        writeJson(MINE_KEY, {
+          slug: data.slug,
+          ownerToken: data.ownerToken,
+          nickname: nickname.trim(),
+        });
+        router.push(`/r/${data.ownerToken}?new=1`);
       } else {
-        /* 제출 완료 화면에서 "내가 전해준 강점"을 보여주려고 잠깐 들고 간다.
-           서버에 다시 물으면 개별 응답을 되읽는 셈이라 안전설계와 어긋난다 */
-        try {
-          sessionStorage.setItem(RECAP_KEY, JSON.stringify({ slug, picks, creator: subject }));
-        } catch {}
+        /* 제출 완료 화면에서 "내가 전해준 강점"을 보여주려고 들고 간다.
+           서버에 다시 물으면 개별 응답을 되읽는 셈이라 안전설계와 어긋난다.
+           지도별 키라 다른 친구 지도에 답해도 서로 덮어쓰지 않는다 */
+        writeJson(answeredKey(slug!), { slug, picks, creator: subject });
         router.push(`/m/${slug}/done`);
       }
     } catch {

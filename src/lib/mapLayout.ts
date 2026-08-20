@@ -65,6 +65,8 @@ export type MapLayout = {
 
 type Box = { x1: number; x2: number; y1: number; y2: number };
 const overlaps = (a: Box, b: Box) => !(a.x2 < b.x1 || b.x2 < a.x1 || a.y2 < b.y1 || b.y2 < a.y1);
+/** 라벨 상자가 viewBox 안에 온전히 들어오는가 */
+const inside = (b: Box) => b.x1 >= 0 && b.y1 >= 0 && b.x2 <= VIEWBOX && b.y2 <= VIEWBOX;
 const rad = (deg: number) => (deg * Math.PI) / 180;
 const round2 = (x: number) => Number(x.toFixed(2));
 
@@ -143,17 +145,28 @@ export function layoutMap(input: {
   const dots: Dot[] = [];
   const labels: Label[] = [];
 
+  /* 라벨을 얻으려면 몇 표가 필요한가.
+     참여자가 1~2명이면 득표 2를 요구할 수 없다 — 모든 단어가 1표라 아무것도 이름을
+     못 얻고 지도가 점만 찍힌 채로 보인다. 범례 접기 기준(voteFloor)과 같은 결이다.
+     아직 아무도 안 들어왔으면(n=0) 표 자체가 없으니 내가 고른 단어를 흐릿하게 보여준다. */
+  const minVotes = n === 0 ? 0 : n <= 2 ? 1 : 2;
+
   for (const it of items) {
     const sd = Math.min(1, it.s / S_CEIL);
     /* "나만 아는 나"는 친구 득표가 0이라 계산상 최외곽인데, 한 칸 더 밖으로 빼
-       "아직 아무도 안 고른 내 단어"임이 거리로 읽히게 한다 */
-    const baseR = it.mk === "mine" ? R_MAX + 4 : R_MIN + (R_MAX - R_MIN) * (1 - sd);
+       "아직 아무도 안 고른 내 단어"임이 거리로 읽히게 한다.
+       단 n=0에서는 그 단어들이 라벨이 되므로, 글자가 지도 밖으로 밀려나지 않게
+       오프셋을 빼고 공식이 주는 반경(R_MAX)을 그대로 쓴다 */
+    const outer = it.mk === "mine" && n > 0 ? R_MAX + 4 : null;
+    const baseR = outer ?? R_MIN + (R_MAX - R_MIN) * (1 - sd);
     const baseA = angleOf(it.w);
 
     /* 영역당 상위 2개만 이름을 붙인다. 상위 7위까지 풀었더니 96단어 중 50개가 라벨이 돼
        글자벽으로 읽혔다 — 별자리로 읽히는 밀도가 여기였다.
-       "나만 아는 나"는 라벨을 주지 않는다(득표가 0이라 이름값을 못 한다) */
-    const asLabel = it.mk !== "mine" && it.v >= 2 && (rankIn.get(it.w.id) ?? 99) <= 1;
+       친구가 한 명이라도 있으면 "나만 아는 나"에는 라벨을 주지 않는다(득표 0이라 이름값을
+       못 한다). 아무도 없을 때만 예외로 내 단어가 이름을 얻는다. */
+    const labelable = n === 0 || it.mk !== "mine";
+    const asLabel = labelable && it.v >= minVotes && (rankIn.get(it.w.id) ?? 99) <= 1;
 
     if (!asLabel) {
       const a = rad(baseA);
@@ -186,6 +199,9 @@ export function layoutMap(input: {
         const x = CX + r * Math.cos(t);
         const y = CY + r * Math.sin(t);
         const box: Box = { x1: x - wpx / 2, x2: x + wpx / 2, y1: y - hpx / 2, y2: y + hpx / 2 };
+        /* 캔버스를 넘는 자리는 애초에 후보가 아니다 — 넘으면 글자가 잘려 나간다.
+           바깥으로 밀어내는 보정(k>12)이 있어서 이 검사가 없으면 실제로 잘렸다 */
+        if (!inside(box)) continue;
         if (!placed.some((p) => overlaps(box, p))) {
           ok = { x, y, box };
           break;

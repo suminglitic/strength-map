@@ -54,8 +54,11 @@ const created = await post("/api/maps", {
 const createdBody = await created.json().catch(() => ({}));
 check(created.status === 201, `POST /api/maps → ${created.status} ${createdBody.error ?? ""}`);
 const slug = createdBody.slug;
-if (!slug) { console.log("\nslug 를 못 받아 중단합니다.\n"); process.exit(1); }
-ok(`slug 발급: ${slug}`);
+const ownerToken = createdBody.ownerToken;
+if (!slug || !ownerToken) { console.log("\nslug/ownerToken 을 못 받아 중단합니다.\n"); process.exit(1); }
+ok(`공유용 slug: ${slug}`);
+ok(`주인용 token: ${ownerToken.slice(0, 4)}… (${ownerToken.length}자)`);
+check(ownerToken !== slug && !ownerToken.includes(slug), "주인용 토큰이 slug 로부터 유추되지 않는다");
 
 console.log("\n── 2. 입력 검증 (서버가 막아야 하는 것들) ──");
 const cases = [
@@ -92,18 +95,39 @@ const nf = await post("/api/maps/__nope__/responses",
   { nickname: "아무개", picks: picksFor(1), consent: true }, "203.0.113.50");
 check(nf.status === 404, `없는 slug 에 제출 → ${nf.status}`);
 
-console.log("\n── 6. 결과 화면에 실제로 쌓였나 ──");
-const raw = await fetch(`${BASE}/m/${slug}`).then((r) => r.text());
 /* React 는 SSR 에서 인접한 텍스트 노드 사이에 <!-- --> 를 끼워 넣는다
    ("공주<!-- -->님의 강점 지도") — 문자열로 찾으려면 먼저 걷어내야 한다 */
-const html = raw.replaceAll("<!-- -->", "");
-check(html.includes("4명 참여"), "참여자 수 4명이 표시된다");
-check(html.includes("스모크테스트님의 강점 지도"), "크리에이터 닉네임이 표시된다");
-check(html.includes("참여한 친구들"), "n>=3 이라 참여자 목록이 보인다");
-for (const f of friends) check(html.includes(f), `참여자 "${f}" 가 목록에 있다`);
-check(!html.includes("친구를 기다리는 중"), "빈 상태 문구가 사라졌다");
-const labels = (html.match(/<text/g) ?? []).length;
+const clean = (s) => s.replaceAll("<!-- -->", "");
+const getHtml = async (path) => clean(await fetch(BASE + path).then((r) => r.text()));
+
+console.log("\n── 6. 크리에이터 결과 화면 (/r/<token>) ──");
+const owner = await getHtml(`/r/${ownerToken}`);
+check(owner.includes("4명 참여"), "참여자 수 4명이 표시된다");
+check(owner.includes("스모크테스트님의 강점 지도"), "크리에이터 닉네임이 표시된다");
+check(owner.includes("참여한 친구들"), "n>=3 이라 참여자 목록이 보인다");
+for (const f of friends) check(owner.includes(f), `참여자 "${f}" 가 목록에 있다`);
+check(!owner.includes("친구를 기다리는 중"), "빈 상태 문구가 사라졌다");
+const labels = (owner.match(/<text/g) ?? []).length;
 check(labels > 6, `지도에 단어 라벨이 그려졌다 (text 요소 ${labels}개)`);
+check(owner.includes(`/m/${slug}`), "공유용 주소를 알려준다");
+
+console.log("\n── 7. 친구는 지도에 닿을 수 없다 ──");
+const shared = await getHtml(`/m/${slug}`);
+check(shared.includes("이름부터 정해주세요"), "공유 링크는 응답 화면이다 (결과 아님)");
+check(shared.includes("스모크테스트"), "누구에게 답하는지는 알려준다");
+check(!shared.includes("참여한 친구들"), "참여자 목록이 새지 않는다");
+check(!shared.includes("영역별 유형 분포"), "유형 분포가 새지 않는다");
+check(!shared.includes(ownerToken), "주인용 토큰이 공유 화면 어디에도 없다");
+for (const f of friends) check(!shared.includes(f), `다른 참여자 "${f}" 이름이 새지 않는다`);
+
+const done = await getHtml(`/m/${slug}/done`);
+check(!done.includes(ownerToken), "제출 완료 화면에도 주인용 토큰이 없다");
+check(!done.includes("/r/"), "제출 완료 화면에 결과 링크가 없다");
+
+const guessed = await fetch(`${BASE}/r/${slug}`);
+check(guessed.status === 404, `slug 를 토큰 자리에 넣어보면 → ${guessed.status}`);
+const wrong = await fetch(`${BASE}/r/aaaaaaaaaaaaaaaaaaaa`);
+check(wrong.status === 404, `틀린 토큰 → ${wrong.status}`);
 
 console.log("\n── 7. 뒷정리 ──");
 const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {

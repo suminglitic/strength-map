@@ -65,3 +65,31 @@ export async function touchMap(slug: string): Promise<void> {
     /* 무시 */
   }
 }
+
+/**
+ * 크리에이터 전용 조회. `/r/<token>` 이 쓴다.
+ *
+ * service_role 로 도는 서버 코드라 조회를 두 번 나눠도 무방하다 —
+ * 토큰으로 slug 를 찾고, 기존 집계 함수를 그대로 재사용한다.
+ * (SQL 함수를 하나 더 만들면 마이그레이션만 늘고 얻는 게 없다)
+ */
+export async function fetchAggregateByToken(
+  token: string
+): Promise<{ slug: string; agg: MapAggregate } | null> {
+  /* 개발 전용. `/r/demo`, `/r/demo~1` 로 결과 화면을 DB 없이 볼 수 있다 */
+  if (process.env.NODE_ENV !== "production" && token.split("~")[0] === DEMO_SLUG) {
+    const agg = await fetchAggregate(token);
+    return agg ? { slug: token, agg } : null;
+  }
+
+  const { data, error } = await db()
+    .from("maps")
+    .select("slug")
+    .eq("owner_token", token)
+    .maybeSingle();
+  if (error) throw new Error(`지도 조회 실패: ${error.message}`);
+  if (!data) return null;
+
+  const agg = await fetchAggregate(data.slug);
+  return agg ? { slug: data.slug, agg } : null;
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { layoutMap, angleOf, CX, CY, R_MIN, R_MAX, S_CEIL } from "../mapLayout";
+import { layoutMap, angleOf, CX, CY, R_MIN, R_MAX, S_CEIL, VIEWBOX } from "../mapLayout";
 import { tallyVotes, voteFloor } from "../marks";
 import { WORDS, CATS, catWords } from "../words";
 import { makeResponses, SELF_IDS } from "./fixtures";
@@ -26,11 +26,23 @@ describe("layoutMap — 응답자 수에 따른 수렴", () => {
     });
   }
 
-  it("n=0 이면 자기선택 단어만, 전부 최외곽에 놓인다", () => {
+  it("n=0 이면 자기선택 단어만 나오고, 그중 일부는 이름을 얻는다", () => {
     const layout = layoutMap({ votes: {}, selfIds: SELF_IDS, n: 0 });
-    expect(layout.labels).toHaveLength(0); // 득표 2 미만이라 라벨 승격 없음
-    expect(layout.dots).toHaveLength(SELF_IDS.size);
-    for (const d of layout.dots) expect(dist(d)).toBeCloseTo(R_MAX + 4, 1);
+    /* 아직 아무도 안 들어왔어도 내 단어는 이름으로 보여준다 —
+       화면 문구가 "내가 고른 단어만 흐릿하게 보여요"라고 말하기 때문 */
+    expect(layout.labels.length).toBeGreaterThan(0);
+    expect(layout.dots.length + layout.labels.length).toBe(SELF_IDS.size);
+    for (const p of [...layout.dots, ...layout.labels]) {
+      expect(dist(p)).toBeGreaterThan(R_MAX - 40); // 전부 바깥 띠에
+    }
+  });
+
+  it("참여자가 1~2명이어도 단어가 이름으로 보인다", () => {
+    /* 득표 2를 고정으로 요구하면 n=1 에서는 모든 단어가 1표라 전부 점이 된다 */
+    for (const n of [1, 2]) {
+      const { layout } = layoutFor(n);
+      expect(layout.labels.length, `n=${n}`).toBeGreaterThan(0);
+    }
   });
 
   /**
@@ -113,6 +125,22 @@ describe("layoutMap — 밀도 관리", () => {
         const [a, b] = [boxes[i], boxes[j]];
         const hit = !(a.x2 < b.x1 || b.x2 < a.x1 || a.y2 < b.y1 || b.y2 < a.y1);
         expect(hit, `${layout.labels[i].text} ↔ ${layout.labels[j].text}`).toBe(false);
+      }
+    }
+  });
+
+  it("라벨이 지도 밖으로 나가지 않는다", () => {
+    for (const n of [0, 1, 2, 5, 15]) {
+      const layout = n === 0
+        ? layoutMap({ votes: {}, selfIds: SELF_IDS, n: 0 })
+        : layoutFor(n).layout;
+      for (const l of layout.labels) {
+        const w = (l.text.length * l.size * 1.05) / 2;
+        const h = (l.size * 1.4) / 2;
+        expect(l.x - w, `${l.text} 왼쪽 (n=${n})`).toBeGreaterThanOrEqual(0);
+        expect(l.y - h, `${l.text} 위쪽 (n=${n})`).toBeGreaterThanOrEqual(0);
+        expect(l.x + w, `${l.text} 오른쪽 (n=${n})`).toBeLessThanOrEqual(VIEWBOX);
+        expect(l.y + h, `${l.text} 아래쪽 (n=${n})`).toBeLessThanOrEqual(VIEWBOX);
       }
     }
   });
