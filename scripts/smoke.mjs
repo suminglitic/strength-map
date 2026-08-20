@@ -74,7 +74,12 @@ for (const [label, body] of cases) {
   check(r.status === 400, `${label} → ${r.status} "${b.error ?? ""}"`);
 }
 
-console.log("\n── 3. 친구 4명 응답 ──");
+/* 배포본에서는 x-forwarded-for 를 우리가 정할 수 없다 — Vercel 이 실제 클라이언트 IP 를
+   넣는다. 그래서 아래 4명은 실제로 **같은 IP** 에서 들어온다.
+   그게 오히려 중요한 검사가 된다: 같은 와이파이·같은 통신사 CGNAT 뒤에 있는 친구들이
+   전부 답할 수 있어야 한다. 예전엔 (map_id, ip_hash) 유니크 제약 때문에 2번째부터
+   409 로 막혔고, 로컬에서는 재현되지 않아 실서버에서야 발견했다. */
+console.log("\n── 3. 친구 4명 응답 (같은 IP 뒤에 있어도 전부 통과해야 한다) ──");
 const friends = ["민지", "현우", "소연", "지훈"];
 for (let i = 0; i < friends.length; i++) {
   const r = await post(`/api/maps/${slug}/responses`,
@@ -84,11 +89,14 @@ for (let i = 0; i < friends.length; i++) {
   check(r.status === 201, `${friends[i]} 제출 → ${r.status} ${b.error ?? ""}`);
 }
 
-console.log("\n── 4. 같은 기기 중복 응답 차단 ──");
-const dup = await post(`/api/maps/${slug}/responses`,
-  { nickname: "민지또", picks: picksFor(7), consent: true }, "203.0.113.10");
-const dupBody = await dup.json().catch(() => ({}));
-check(dup.status === 409, `같은 IP 재제출 → ${dup.status} "${dupBody.error ?? ""}"`);
+/* 중복 응답 차단은 이제 **브라우저(localStorage)** 가 맡는다. 서버는 IP 로 막지 않는다 —
+   막으면 같은 회선을 쓰는 진짜 친구들이 함께 막히기 때문이다(0003 참조).
+   브라우저 쪽 동작은 fetch 로 확인할 수 없어, 여기서는 "막히지 않는다"만 확인한다. */
+console.log("\n── 4. 서버는 같은 IP 를 막지 않는다 ──");
+const again = await post(`/api/maps/${slug}/responses`,
+  { nickname: "민지친구", picks: picksFor(7), consent: true }, "203.0.113.10");
+const againBody = await again.json().catch(() => ({}));
+check(again.status === 201, `같은 IP 의 다른 사람 → ${again.status} "${againBody.error ?? ""}"`);
 
 console.log("\n── 5. 없는 지도 ──");
 const nf = await post("/api/maps/__nope__/responses",
@@ -102,7 +110,7 @@ const getHtml = async (path) => clean(await fetch(BASE + path).then((r) => r.tex
 
 console.log("\n── 6. 크리에이터 결과 화면 (/r/<token>) ──");
 const owner = await getHtml(`/r/${ownerToken}`);
-check(owner.includes("4명 참여"), "참여자 수 4명이 표시된다");
+check(owner.includes("5명 참여"), "참여자 수 5명이 표시된다");
 check(owner.includes("스모크테스트님의 강점 지도"), "크리에이터 닉네임이 표시된다");
 check(owner.includes("참여한 친구들"), "n>=3 이라 참여자 목록이 보인다");
 for (const f of friends) check(owner.includes(f), `참여자 "${f}" 가 목록에 있다`);

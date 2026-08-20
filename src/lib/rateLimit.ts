@@ -27,8 +27,18 @@ export async function mapQuotaExceeded(ipHash: string | null): Promise<boolean> 
   return (await countSince("maps", ipHash, 60)) >= 5;
 }
 
-/** 응답 제출: 10분에 8건까지. 친구들이 모여서 같은 와이파이로 답하는 경우를 고려한 값 */
+/**
+ * 응답 제출: 10분에 25건까지.
+ *
+ * 넉넉하게 잡은 이유가 있다. 한 IP 뒤에는 여러 사람이 있다 — 같은 집·카페 와이파이,
+ * 그리고 통신사 CGNAT(한국 이동통신은 이걸 널리 써서 서로 모르는 사람끼리도 공인 IP를
+ * 공유한다). 촘촘하게 잡으면 남용을 막기 전에 **진짜 친구들이 먼저 막힌다.**
+ *
+ * 중복 응답 차단은 브라우저(localStorage)가 맡는다. 여기서 막는 건 남용뿐이다.
+ * 한 사람이 남의 지도에 여러 번 답해서 얻는 게 거의 없다는 점(단어가 전부 긍정 표현이라
+ * 상처를 줄 방법이 없다)도 관대하게 잡는 근거다.
+ */
 export async function responseQuotaExceeded(ipHash: string | null): Promise<boolean> {
   if (!ipHash) return false;
-  return (await countSince("responses", ipHash, 10)) >= 8;
+  return (await countSince("responses", ipHash, 10)) >= 25;
 }

@@ -41,9 +41,10 @@ create table if not exists public.responses (
 
 create index if not exists responses_map_idx on public.responses (map_id);
 create index if not exists responses_ip_hash_created_idx on public.responses (ip_hash, created_at desc);
--- 같은 기기에서 같은 지도에 두 번 답하는 것을 서버에서도 막는다
-create unique index if not exists responses_map_ip_uniq
-  on public.responses (map_id, ip_hash) where ip_hash is not null;
+-- (여기 있던 (map_id, ip_hash) 유니크 인덱스는 0003 에서 제거했다.
+--  한 IP 뒤에 여러 사람이 있어서 — 같은 와이파이, 통신사 CGNAT —
+--  진짜 친구들이 "이미 참여했어요"로 막혔다. 자세한 경위는 0003 참조.
+--  새로 세팅하는 경우 이 인덱스를 만들지 말 것.)
 
 -- ── RLS: 정책 없이 켜기 = anon 전면 차단 ────────────────────────────────────
 alter table public.maps      enable row level security;

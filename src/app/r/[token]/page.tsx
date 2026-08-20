@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { headers } from "next/headers";
 import { fetchAggregateByToken, touchMap } from "@/lib/db";
+import { siteOrigin } from "@/lib/origin";
 import { categoryTallies, deriveType } from "@/lib/typeName";
 import { topWords } from "@/lib/marks";
 import { Frame } from "@/components/Frame";
@@ -17,13 +17,6 @@ export const dynamic = "force-dynamic";
 
 /* 개인 결과물이라 검색엔진에 올리지 않는다. 링크를 아는 사람만 본다 */
 export const metadata: Metadata = { robots: { index: false, follow: false } };
-
-async function origin(): Promise<string> {
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
-  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  return `${proto}://${host}`;
-}
 
 /**
  * 크리에이터 전용 결과 지도.
@@ -51,7 +44,7 @@ export default async function OwnerMapPage({
   const { creatorNickname, selfWordIds, votes, n, participants } = agg;
   const tallies = categoryTallies(votes);
   const derived = n > 0 ? deriveType(tallies) : null;
-  const base = await origin();
+  const base = await siteOrigin();
   /* 친구에게 뿌리는 주소는 응답 화면이다. 결과 화면(여기)이 아니다 */
   const shareUrl = `${base}/m/${slug}`;
   const ownerUrl = `${base}/r/${token}`;

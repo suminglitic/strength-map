@@ -51,10 +51,10 @@ export async function POST(
   });
 
   if (error) {
-    /* (map_id, ip_hash) unique — 같은 기기에서 두 번 답한 경우.
-       브라우저 저장값으로 1차 차단하지만 그건 지우면 그만이라 서버에서도 막는다.
-       완전 차단은 불가능하다는 전제(다른 기기·다른 회선)로 설계돼 있다 */
-    if (error.code === "23505") return bad("이미 참여했어요", 409);
+    /* 중복 응답은 여기서 막지 않는다. 예전엔 (map_id, ip_hash) 유니크 제약으로 막았는데,
+       그건 "같은 기기"가 아니라 "같은 IP"를 막는 것이라 같은 와이파이를 쓰는 친구들과
+       통신사 CGNAT 사용자들이 통째로 차단됐다(실제 배포본에서 확인). 0003 에서 제거했다.
+       1차 차단은 브라우저(localStorage)가, 남용 차단은 위의 rate limit 이 맡는다. */
     console.error("response insert failed", error);
     return bad("제출하지 못했어요. 고른 단어는 그대로 남아 있으니 다시 시도해주세요", 500);
   }
