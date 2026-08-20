@@ -13,9 +13,15 @@ export type Mark = "agree" | "blind" | "mine";
 /** 단어 id → 그 단어를 고른 친구 수 */
 export type Votes = Record<string, number>;
 
-/** 응답 목록을 단어별 득표수로 접는다. 개별 응답이 아니라 이 집계만 클라이언트에 나간다 */
+/**
+ * 응답 목록을 단어별 득표수로 접는다. 개별 응답이 아니라 이 집계만 클라이언트에 나간다.
+ *
+ * 일반 객체로 만든다(Object.create(null) 아님) — 서버 컴포넌트에서 클라이언트 컴포넌트로
+ * 넘길 때 React가 null 프로토타입 객체를 직렬화하지 못한다. 프로토타입 오염은
+ * 단어 id를 `isWordId`로 검증해 막는다(뱅크에 있는 96개만 통과한다).
+ */
 export function tallyVotes(responses: { picks: string[] }[]): Votes {
-  const v: Votes = Object.create(null);
+  const v: Votes = {};
   for (const r of responses) {
     for (const id of r.picks) v[id] = (v[id] ?? 0) + 1;
   }

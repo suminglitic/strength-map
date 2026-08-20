@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { categoryTallies, deriveType, joinDesc } from "../typeName";
 import { tallyVotes, topWords, groupByMark } from "../marks";
 import { CATS, catWords, WORDS } from "../words";
+import { applyPrivacyRules } from "../privacy";
 import { makeResponses, SELF_IDS } from "./fixtures";
 
 describe("joinDesc — 부제 문장", () => {
@@ -111,5 +112,25 @@ describe("words — 뱅크 무결성", () => {
   it("중복 단어가 없다 — 유형 안에서 동의어를 나열하지 않기로 했다", () => {
     const labels = WORDS.map((w) => w.label);
     expect(new Set(labels).size).toBe(labels.length);
+  });
+});
+
+describe("privacy — 참여자 목록 공개 하한", () => {
+  it("3명 미만이면 참여자 이름을 내보내지 않는다", () => {
+    for (const n of [0, 1, 2]) {
+      const out = applyPrivacyRules({ n, participants: ["민지", "현우"] });
+      expect(out!.participants).toEqual([]);
+    }
+  });
+
+  it("3명부터 공개한다", () => {
+    const names = ["민지", "현우", "소연"];
+    expect(applyPrivacyRules({ n: 3, participants: names })!.participants).toEqual(names);
+  });
+
+  it("원본을 손대지 않는다", () => {
+    const src = { n: 1, participants: ["민지"] };
+    applyPrivacyRules(src);
+    expect(src.participants).toEqual(["민지"]);
   });
 });

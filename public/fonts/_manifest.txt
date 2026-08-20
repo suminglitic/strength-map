@@ -1,0 +1,4 @@
+Gaegu 400 Gaegu-400.woff2
+Gaegu 700 Gaegu-700.woff2
+Manrope 400 Manrope-400.woff2
+Manrope 700 Manrope-700.woff2
