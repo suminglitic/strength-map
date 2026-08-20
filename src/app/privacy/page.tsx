@@ -6,10 +6,13 @@ import { Icon } from "@/components/Icon";
 export const metadata: Metadata = { title: "개인정보 안내" };
 
 /**
- * ⚠ 공개 전 반드시 채울 것: 아래 CONTACT 를 실제 문의처로 바꿔야 한다.
- * 개인 이메일을 공개 페이지에 노출할지는 운영자가 정할 일이라 비워두었다.
+ * ⚠ 지인 배포 단계라 문의처를 두지 않았다.
+ *
+ * 지금은 삭제를 "요청"받을 창구가 없는 대신, 이용자가 스스로 정리할 수 있는 길만 적어둔다
+ * (링크를 버리면 아무도 못 열고, 오래 방치된 지도는 정리된다).
+ * **넓게 퍼지기 전에는 문의처를 만들어 아래 "삭제하고 싶다면" 문단을 다시 써야 한다** —
+ * 없는 창구를 있는 것처럼 적는 것보다는 없다고 적는 편이 낫지만, 계속 없어도 되는 건 아니다.
  */
-const CONTACT = "(문의 이메일을 넣어주세요)";
 
 const Row = ({ k, v }: { k: string; v: string }) => (
   <div className="mark-sub">
@@ -39,7 +42,7 @@ export default function PrivacyPage() {
         <div className="glass card-sm" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <Row k="수집 항목" v="닉네임(최대 12자), 고른 단어, 접속 IP를 되돌릴 수 없게 변환한 값" />
           <Row k="수집 목적" v="지도 계산과 표시, 중복 응답·과도한 요청 차단" />
-          <Row k="보관 기간" v="지도를 지우거나 삭제를 요청하면 즉시 삭제. 오래 열람되지 않은 지도는 정리될 수 있어요" />
+          <Row k="보관 기간" v="오래 열어보지 않은 지도는 정리될 수 있어요" />
           <Row k="제3자 제공" v="없음. 광고·분석 도구를 붙이지 않았어요" />
           <Row k="연령" v="만 14세 이상만 이용할 수 있어요" />
         </div>
@@ -58,10 +61,13 @@ export default function PrivacyPage() {
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <h2 className="sect-title">삭제하고 싶다면</h2>
+          <h2 className="sect-title">지우고 싶다면</h2>
           <p className="muted" style={{ margin: 0, fontSize: 14, textWrap: "pretty" }}>
-            지도 주소와 함께 {CONTACT} 로 알려주시면 지워드려요. 화면에서 바로 지우는 기능은
-            준비 중이에요.
+            화면에서 바로 지우는 기능은 아직 준비 중이에요. 그때까지는 <b>내 지도 주소를 버리면</b>{" "}
+            아무도 그 지도를 열 수 없어요 — 주소를 아는 것이 유일한 접근 수단이라서요.
+          </p>
+          <p className="muted" style={{ margin: 0, fontSize: 14, textWrap: "pretty" }}>
+            오래 열어보지 않은 지도는 정리될 수 있어요.
           </p>
         </div>
 
