@@ -1,0 +1,122 @@
+/**
+ * 실제 흐름 점검 — 지도 생성 → 여러 명 응답 → 누적 확인 → 뒷정리.
+ *
+ *   npm run dev        (다른 창에서)
+ *   npm run smoke
+ *
+ * 실제로 DB에 쓰고, 끝나면 만든 지도를 지운다(responses 는 cascade 로 함께 삭제).
+ * 배포 후에도 BASE 를 바꿔 돌릴 수 있다:  BASE=https://... npm run smoke
+ */
+import { createClient } from "@supabase/supabase-js";
+
+const BASE = process.env.BASE ?? "http://localhost:3000";
+
+let failed = 0;
+const ok = (m) => console.log("  [32mOK[0m   " + m);
+const fail = (m) => { console.log("  [31mFAIL[0m " + m); failed++; };
+const check = (cond, m) => (cond ? ok(m) : fail(m));
+
+/** 카테고리당 3~5개를 규칙에 맞게 고른다. ⑤(분위기)만 유형이 4개다 */
+function picksFor(seed) {
+  const out = [];
+  for (let ci = 0; ci < 5; ci++) {
+    const archCount = ci === 4 ? 4 : 5;
+    const n = 3 + ((seed + ci) % 3); // 3~5개
+    for (let i = 0; i < n; i++) {
+      const ai = (seed * 3 + i * 2 + ci) % archCount;
+      const wi = (seed + i) % 4;
+      const id = `w${ci}${ai}${wi}`;
+      if (out.includes(id)) {
+        // 겹치면 같은 유형의 다른 단어로
+        const alt = `w${ci}${ai}${(wi + 1) % 4}`;
+        out.push(out.includes(alt) ? `w${ci}${(ai + 1) % archCount}${wi}` : alt);
+      } else out.push(id);
+    }
+  }
+  return [...new Set(out)];
+}
+
+const post = (path, body, ip) =>
+  fetch(BASE + path, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(ip ? { "x-forwarded-for": ip } : {}) },
+    body: JSON.stringify(body),
+  });
+
+console.log(`\n대상: ${BASE}`);
+
+console.log("\n── 1. 지도 생성 ──");
+const created = await post("/api/maps", {
+  nickname: "스모크테스트",
+  picks: picksFor(1),
+  consent: true,
+}, "203.0.113.1");
+const createdBody = await created.json().catch(() => ({}));
+check(created.status === 201, `POST /api/maps → ${created.status} ${createdBody.error ?? ""}`);
+const slug = createdBody.slug;
+if (!slug) { console.log("\nslug 를 못 받아 중단합니다.\n"); process.exit(1); }
+ok(`slug 발급: ${slug}`);
+
+console.log("\n── 2. 입력 검증 (서버가 막아야 하는 것들) ──");
+const cases = [
+  ["카테고리당 3개 미만", { nickname: "짧은선택", picks: ["w000", "w001"], consent: true }],
+  ["없는 단어 id", { nickname: "가짜단어", picks: [...picksFor(2), "w999"], consent: true }],
+  ["동의 안 함", { nickname: "미동의", picks: picksFor(2), consent: false }],
+  ["금칙어 닉네임", { nickname: "시발", picks: picksFor(2), consent: true }],
+  ["닉네임 13자", { nickname: "가".repeat(13), picks: picksFor(2), consent: true }],
+];
+for (const [label, body] of cases) {
+  const r = await post(`/api/maps/${slug}/responses`, body, "203.0.113.99");
+  const b = await r.json().catch(() => ({}));
+  check(r.status === 400, `${label} → ${r.status} "${b.error ?? ""}"`);
+}
+
+console.log("\n── 3. 친구 4명 응답 ──");
+const friends = ["민지", "현우", "소연", "지훈"];
+for (let i = 0; i < friends.length; i++) {
+  const r = await post(`/api/maps/${slug}/responses`,
+    { nickname: friends[i], picks: picksFor(i + 2), consent: true },
+    `203.0.113.${10 + i}`);
+  const b = await r.json().catch(() => ({}));
+  check(r.status === 201, `${friends[i]} 제출 → ${r.status} ${b.error ?? ""}`);
+}
+
+console.log("\n── 4. 같은 기기 중복 응답 차단 ──");
+const dup = await post(`/api/maps/${slug}/responses`,
+  { nickname: "민지또", picks: picksFor(7), consent: true }, "203.0.113.10");
+const dupBody = await dup.json().catch(() => ({}));
+check(dup.status === 409, `같은 IP 재제출 → ${dup.status} "${dupBody.error ?? ""}"`);
+
+console.log("\n── 5. 없는 지도 ──");
+const nf = await post("/api/maps/__nope__/responses",
+  { nickname: "아무개", picks: picksFor(1), consent: true }, "203.0.113.50");
+check(nf.status === 404, `없는 slug 에 제출 → ${nf.status}`);
+
+console.log("\n── 6. 결과 화면에 실제로 쌓였나 ──");
+const raw = await fetch(`${BASE}/m/${slug}`).then((r) => r.text());
+/* React 는 SSR 에서 인접한 텍스트 노드 사이에 <!-- --> 를 끼워 넣는다
+   ("공주<!-- -->님의 강점 지도") — 문자열로 찾으려면 먼저 걷어내야 한다 */
+const html = raw.replaceAll("<!-- -->", "");
+check(html.includes("4명 참여"), "참여자 수 4명이 표시된다");
+check(html.includes("스모크테스트님의 강점 지도"), "크리에이터 닉네임이 표시된다");
+check(html.includes("참여한 친구들"), "n>=3 이라 참여자 목록이 보인다");
+for (const f of friends) check(html.includes(f), `참여자 "${f}" 가 목록에 있다`);
+check(!html.includes("친구를 기다리는 중"), "빈 상태 문구가 사라졌다");
+const labels = (html.match(/<text/g) ?? []).length;
+check(labels > 6, `지도에 단어 라벨이 그려졌다 (text 요소 ${labels}개)`);
+
+console.log("\n── 7. 뒷정리 ──");
+const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+  auth: { persistSession: false },
+});
+const { error: delErr } = await db.from("maps").delete().eq("slug", slug);
+check(!delErr, `테스트 지도 삭제 ${delErr ? delErr.message : "완료"}`);
+const { count } = await db.from("responses").select("id", { count: "exact", head: true });
+ok(`남은 responses: ${count}건 (cascade 로 함께 지워졌어야 정상)`);
+
+console.log(
+  failed === 0
+    ? "\n[32m전부 통과 — 실제로 여러 명이 한 지도에 쌓입니다.[0m\n"
+    : `\n[31m${failed}건 실패[0m\n`
+);
+process.exit(failed === 0 ? 0 : 1);
