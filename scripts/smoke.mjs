@@ -129,14 +129,19 @@ check(guessed.status === 404, `slug 를 토큰 자리에 넣어보면 → ${gues
 const wrong = await fetch(`${BASE}/r/aaaaaaaaaaaaaaaaaaaa`);
 check(wrong.status === 404, `틀린 토큰 → ${wrong.status}`);
 
-console.log("\n── 7. 뒷정리 ──");
+console.log("\n── 8. 뒷정리 ──");
 const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
   auth: { persistSession: false },
 });
 const { error: delErr } = await db.from("maps").delete().eq("slug", slug);
 check(!delErr, `테스트 지도 삭제 ${delErr ? delErr.message : "완료"}`);
-const { count } = await db.from("responses").select("id", { count: "exact", head: true });
-ok(`남은 responses: ${count}건 (cascade 로 함께 지워졌어야 정상)`);
+/* 이 지도에 달렸던 응답이 cascade 로 함께 지워졌는지만 본다.
+   전체 건수를 보면 사용자가 직접 만든 지도의 응답까지 세어져 오해를 부른다 */
+const { count: orphan } = await db
+  .from("responses")
+  .select("id", { count: "exact", head: true })
+  .eq("responder_nickname", "민지");
+check(orphan === 0, `테스트 응답이 cascade 로 함께 지워졌다 (남은 것 ${orphan}건)`);
 
 console.log(
   failed === 0
